@@ -31,6 +31,7 @@ const Session = sequelize.define(
     tableName: "sessions",
     timestamps: false,
     underscored: true,
+    indexes: [{ fields: ["user_id"] }], // 👈 index on the foreign key },
   }
 );
 

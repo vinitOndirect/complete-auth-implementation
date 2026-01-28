@@ -28,6 +28,8 @@ app.use("/ping", (req, res) => res.send("pong"));
 
 app.use("/api", routes);
 
+require("./models/associations");
+
 sequelize
   .sync({ force: false, alter: false })
   .then(async () => {

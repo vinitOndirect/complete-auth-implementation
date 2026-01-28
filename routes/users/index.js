@@ -5,6 +5,10 @@ const jwt = require("jsonwebtoken");
 const { v4: uuidv4 } = require("uuid");
 const express = require("express");
 const redisClient = require("../../redisClient");
+const {
+  newLoginChecker,
+  inputCountry,
+} = require("../../utils/newLoginChecker");
 
 const router = express.Router();
 
@@ -38,6 +42,7 @@ router.post("/register", async (req, res, next) => {
 router.post("/login", async (req, res, next) => {
   try {
     const { email, password } = req.body;
+    const device = req.headers["user-agent"];
 
     const user = await User.findOne({ where: { email } });
     if (!user) return res.status(401).json({ message: "Invalid credentials" });
@@ -46,7 +51,13 @@ router.post("/login", async (req, res, next) => {
     if (!isMatch)
       return res.status(401).json({ message: "Invalid credentials" });
 
-    // if isMatch is true we check if its a new phone and email if GEOLOCATION/DEVICE PROFILE doesnt match
+    // if isMatch - WE CHECK SUSPISCIOUS LOGIN
+
+    const geolocation = await inputCountry(req, res, next);
+
+    console.log("prelogging device", device);
+
+    await newLoginChecker(user.id, geolocation, device);
 
     // Access token
     const accessToken = jwt.sign(
@@ -72,16 +83,17 @@ router.post("/login", async (req, res, next) => {
         expiresAt: new Date(expiresAt).toISOString(),
         revoked: false,
       }),
-      { EX: 7 * 24 * 60 * 60 }
+      "EX",
+      7 * 24 * 60 * 60 // 7 days in seconds
     );
 
     // Store session metadata in SQL
     await Session.create({
       jti,
       userId: user.id,
-      device: req.headers["user-agent"] || "unknown",
+      device: device || "unknown",
       ip: req.ip,
-      geo: "unknown", // integrate geo lookup if needed
+      geo: geolocation || "unknown", // integrate geo lookup if needed
       issuedAt: new Date(),
       expiresAt: new Date(expiresAt),
       lastUsed: new Date(),
@@ -111,7 +123,7 @@ router.post("/login", async (req, res, next) => {
       .status(200)
       .json({ message: "Login successful", user: userData });
   } catch (error) {
-    next(error);
+    console.log("error at backend-------->", error);
   }
 });
 
